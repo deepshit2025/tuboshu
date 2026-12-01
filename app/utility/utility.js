@@ -80,8 +80,10 @@ class Utility {
             delete h['sec-ch-ua-bitness'];
             delete h['sec-ch-ua-model'];
             delete h['sec-ch-ua-wow64'];
+            delete h['sec-ch-ua-form-factors'];
             // 写入伪装身份，与 browserEnv 完全一致（Linux 无 platform-version，与真实 Chrome 一致）
             h['user-agent'] = headers['user-agent'];
+            h['accept-language'] = headers['accept-language'];
             h['sec-ch-ua'] = headers['sec-ch-ua'];
             h['sec-ch-ua-mobile'] = headers['sec-ch-ua-mobile'];
             h['sec-ch-ua-platform'] = headers['sec-ch-ua-platform'];

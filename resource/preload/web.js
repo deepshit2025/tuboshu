@@ -24,7 +24,7 @@ const pluginsData = navData.plugins || [];
 
 // 从 UA 中提取 Chrome 版本号
 const chromeVerMatch = ua.match(/Chrome\/([\d.]+)/);
-const chromeVersion = chromeVerMatch ? chromeVerMatch[1] : '138.0.7204.251';
+const chromeVersion = chromeVerMatch ? chromeVerMatch[1] : '138.0.7204.185';
 const chromeMajor = chromeVersion.split('.')[0];
 
 // userAgentData 由 browserEnv 生成并整体传递（含 brands/fullVersionList/高熵字段），缺失时兜底
@@ -80,129 +80,86 @@ function buildMainWorldScript() {
   // ═══════════════════════════════════════════
   (function() {
     var props = {
-      platform:            { get: function() { return D.platform; }, configurable: true },
-      vendor:              { get: function() { return D.vendor; }, configurable: true },
       language:            { get: function() { return D.language; }, configurable: true },
       languages:           { get: function() { return D.languages.slice(); }, configurable: true },
       hardwareConcurrency: { get: function() { return D.hwConcurrency; }, configurable: true },
       deviceMemory:        { get: function() { return D.deviceMemory; }, configurable: true },
-      cookieEnabled:       { get: function() { return true; }, configurable: true },
-      doNotTrack:          { get: function() { return null; }, configurable: true },
       maxTouchPoints:      { get: function() { return 0; }, configurable: true },
-      onLine:              { get: function() { return true; }, configurable: true },
-      product:             { get: function() { return 'Gecko'; }, configurable: true },
-      productSub:          { get: function() { return '20030107'; }, configurable: true },
-      appCodeName:         { get: function() { return 'Mozilla'; }, configurable: true },
-      appName:             { get: function() { return 'Netscape'; }, configurable: true },
       webdriver:           { get: function() { return false; }, configurable: true },
       pdfViewerEnabled:    { get: function() { return true; }, configurable: true },
     };
+    // 真实 Chrome 的这些属性位于 Navigator.prototype，定义到实例会被检测为 own property
+    var host = Object.getPrototypeOf(navigator);
     Object.keys(props).forEach(function(k) {
       try {
-        Object.defineProperty(navigator, k, props[k]);
+        var desc = Object.getOwnPropertyDescriptor(host, k);
+        if (desc && desc.configurable) {
+          Object.defineProperty(host, k, props[k]);
+        } else {
+          Object.defineProperty(navigator, k, props[k]);
+        }
       } catch(e) {}
     });
   })();
 
   // ═══════════════════════════════════════════
   // 2. navigator.userAgentData
+  // 与真实 Chrome 一致：属性在原型上、无 getBrands、toStringTag 为 NavigatorUAData
+  // 注意：formFactors 是 Chrome 139+ 的能力，134~138 不返回
   // ═══════════════════════════════════════════
   try {
-    var uad = {
-    brands: D.uadBrands,
-    mobile: D.uadMobile,
-    platform: D.uadPlatform,
-    getBrands: function() { return Promise.resolve(this.brands); },
-    getHighEntropyValues: function(hints) {
-      var result = {};
+    function NavigatorUAData() {}
+    Object.defineProperty(NavigatorUAData.prototype, 'brands', {
+      get: function() { return D.uadBrands; }, configurable: true
+    });
+    Object.defineProperty(NavigatorUAData.prototype, 'mobile', {
+      get: function() { return D.uadMobile; }, configurable: true
+    });
+    Object.defineProperty(NavigatorUAData.prototype, 'platform', {
+      get: function() { return D.uadPlatform; }, configurable: true
+    });
+    NavigatorUAData.prototype.getHighEntropyValues = function(hints) {
+      // 规范要求 brands/mobile/platform 无条件返回
+      var result = {
+        brands: D.uadBrands,
+        mobile: D.uadMobile,
+        platform: D.uadPlatform
+      };
       if (hints.indexOf('fullVersionList') !== -1) result.fullVersionList = D.uadFullVersionList;
       if (hints.indexOf('platformVersion') !== -1) result.platformVersion = D.uadPlatformVersion;
-      if (hints.indexOf('platform') !== -1) result.platform = D.uadPlatform;
       if (hints.indexOf('architecture') !== -1) result.architecture = D.uadArchitecture;
       if (hints.indexOf('model') !== -1) result.model = '';
       if (hints.indexOf('bitness') !== -1) result.bitness = D.uadBitness;
       if (hints.indexOf('uaFullVersion') !== -1) result.uaFullVersion = D.chromeVersion;
       if (hints.indexOf('wow64') !== -1) result.wow64 = D.uadWow64;
       return Promise.resolve(result);
-    },
-    toJSON: function() {
-      return { brands: this.brands, mobile: this.mobile, platform: this.platform };
+    };
+    NavigatorUAData.prototype.toJSON = function() {
+      return { brands: D.uadBrands, mobile: D.uadMobile, platform: D.uadPlatform };
+    };
+    Object.defineProperty(NavigatorUAData.prototype, Symbol.toStringTag, {
+      value: 'NavigatorUAData', configurable: true
+    });
+
+    var uad = new NavigatorUAData();
+    // 真实属性位于 Navigator.prototype；不可配置时回退到实例
+    var uadHost = Object.getPrototypeOf(navigator);
+    var uadDesc = Object.getOwnPropertyDescriptor(uadHost, 'userAgentData');
+    if (!uadDesc || uadDesc.configurable) {
+      Object.defineProperty(uadHost, 'userAgentData', {
+        get: function() { return uad; }, configurable: true
+      });
+    } else {
+      Object.defineProperty(navigator, 'userAgentData', {
+        get: function() { return uad; }, configurable: true
+      });
     }
-  };
-  Object.defineProperty(navigator, 'userAgentData', {
-    get: function() { return uad; },
-    configurable: true
-  });
   } catch(e) {}
 
   // ═══════════════════════════════════════════
   // 3. navigator.plugins / navigator.mimeTypes
-  // 用普通对象模拟（真实 PluginArray 不是 JS 数组），对象间引用关系与真实一致
+  // Electron 138 原生值已与 Chrome 一致（5 个 PDF 插件、2 个 mimeTypes），无需覆盖
   // ═══════════════════════════════════════════
-  (function() {
-    var plugins = D.pluginsData || [];
-    var arr = { length: plugins.length };
-    var mts = { length: 0 };
-
-    plugins.forEach(function(p, i) {
-      var entry = {
-        name: p.name,
-        filename: p.filename,
-        description: p.description || '',
-        length: (p.mimeTypes || []).length
-      };
-      entry[Symbol.toStringTag] = 'Plugin';
-      (p.mimeTypes || []).forEach(function(mt, j) {
-        var mime = {
-          type: mt.type,
-          suffixes: mt.suffixes || '',
-          description: mt.description || '',
-          enabledPlugin: entry
-        };
-        mime[Symbol.toStringTag] = 'MimeType';
-        entry[j] = mime;
-        mts[mts.length] = mime;
-        mts.length += 1;
-      });
-      arr[i] = entry;
-    });
-
-    arr.item = function(idx) { return this[idx] || null; };
-    arr.namedItem = function(name) {
-      for (var i = 0; i < this.length; i++) {
-        if (this[i] && this[i].name === name) return this[i];
-      }
-      return null;
-    };
-    arr.refresh = function() {};
-    arr[Symbol.toStringTag] = 'PluginArray';
-    arr[Symbol.iterator] = function() {
-      var idx = 0, self = this;
-      return {
-        next: function() {
-          return idx < self.length ? { value: self[idx++], done: false } : { done: true };
-        }
-      };
-    };
-
-    mts.item = function(idx) { return this[idx] || null; };
-    mts.namedItem = function(name) {
-      for (var i = 0; i < this.length; i++) {
-        if (this[i] && this[i].type === name) return this[i];
-      }
-      return null;
-    };
-    mts[Symbol.toStringTag] = 'MimeTypeArray';
-
-    Object.defineProperty(navigator, 'plugins', {
-      get: function() { return arr; },
-      configurable: true
-    });
-    Object.defineProperty(navigator, 'mimeTypes', {
-      get: function() { return mts; },
-      configurable: true
-    });
-  })();
 
   // ═══════════════════════════════════════════
   // 4. navigator.connection（保留原生事件系统，仅覆写字段值）
@@ -292,24 +249,25 @@ function buildMainWorldScript() {
   } catch(e) {}
 
   // ═══════════════════════════════════════════
-  // 8. window.chrome 对象（增强，不替换原生）
+  // 8. window.chrome 对象（与真实 Chrome 一致：仅 loadTimes/csi/app）
+  // 真实 Chrome 普通页面没有 chrome.runtime/webstore/storage/extension/i18n/sidePanel
   // ═══════════════════════════════════════════
   try {
     if (typeof window.chrome === 'undefined') window.chrome = {};
     var c = window.chrome;
 
-    // app
     if (!c.app) c.app = {};
-    if (!c.app.isInstalled) c.app.isInstalled = false;
-    if (!c.app.InstallState) c.app.InstallState = { DISABLED: 'disabled', INSTALLED: 'installed', NOT_INSTALLED: 'not_installed' };
-    if (!c.app.RunningState) c.app.RunningState = { CANNOT_RUN: 'cannot_run', READY_TO_RUN: 'ready_to_run', RUNNING: 'running' };
+    c.app.isInstalled = false;
+    c.app.getDetails = function() { return null; };
+    c.app.getIsInstalled = function() { return false; };
+    c.app.installState = function(cb) { if (typeof cb === 'function') cb('not_installed'); };
+    c.app.runningState = function() { return 'cannot_run'; };
+    c.app.InstallState = { DISABLED: 'disabled', INSTALLED: 'installed', NOT_INSTALLED: 'not_installed' };
+    c.app.RunningState = { CANNOT_RUN: 'cannot_run', READY_TO_RUN: 'ready_to_run', RUNNING: 'running' };
 
-    // csi
     if (!c.csi) c.csi = function() {
       return { onloadT: Date.now(), startE: Date.now(), pageT: Date.now(), tran: 15 };
     };
-
-    // loadTimes
     if (!c.loadTimes) c.loadTimes = function() {
       return {
         requestTime: 0, startLoadTime: Date.now(), commitLoadTime: Date.now(),
@@ -318,58 +276,6 @@ function buildMainWorldScript() {
         wasAlternateProtocolAvailable: false, connectionInfo: 'http/2'
       };
     };
-
-    // runtime
-    if (!c.runtime) c.runtime = {};
-    var r = c.runtime;
-    if (!r.connect) r.connect = function() {
-      return { name: '', sender: { id: undefined, url: '', origin: '' },
-        postMessage: function() {},
-        onMessage: { addListener: function() {}, removeListener: function() {} },
-        onDisconnect: { addListener: function() {}, removeListener: function() {} } };
-    };
-    if (!r.sendMessage) r.sendMessage = function(extensionId, message, options, cb) {
-      if (typeof cb === 'function') cb();
-    };
-    if (!r.getManifest) r.getManifest = function() { return { manifest_version: 3, name: '', version: '0.0' }; };
-    if (!r.requestUpdateCheck) r.requestUpdateCheck = function(cb) {
-      if (typeof cb === 'function') cb({ status: 'no_update', version: '' });
-    };
-    if (!r.onMessage) r.onMessage = { addListener: function() {}, removeListener: function() {} };
-    if (!r.onConnect) r.onConnect = { addListener: function() {}, removeListener: function() {} };
-    if (!r.onInstalled) r.onInstalled = { addListener: function() {}, removeListener: function() {} };
-
-    // webstore
-    if (!c.webstore) c.webstore = {};
-    if (!c.webstore.onInstallStageChanged) c.webstore.onInstallStageChanged = { addListener: function() {}, removeListener: function() {} };
-    if (!c.webstore.onDownloadProgress) c.webstore.onDownloadProgress = { addListener: function() {}, removeListener: function() {} };
-
-    // storage
-    if (!c.storage) c.storage = {};
-    if (!c.storage.local) c.storage.local = { get: function(keys, cb) { if (cb) cb({}); }, set: function(items, cb) { if (cb) cb(); }, remove: function(keys, cb) { if (cb) cb(); }, clear: function(cb) { if (cb) cb(); } };
-    if (!c.storage.sync) c.storage.sync = { get: function(keys, cb) { if (cb) cb({}); }, set: function(items, cb) { if (cb) cb(); }, remove: function(keys, cb) { if (cb) cb(); }, clear: function(cb) { if (cb) cb(); } };
-    if (!c.storage.onChanged) c.storage.onChanged = { addListener: function() {}, removeListener: function() {} };
-
-    // extension
-    if (!c.extension) c.extension = {};
-    if (!c.extension.getURL) c.extension.getURL = function(path) { return path || ''; };
-    if (!c.extension.getBackgroundPage) c.extension.getBackgroundPage = function() { return null; };
-    if (!c.extension.getViews) c.extension.getViews = function() { return []; };
-    if (!c.extension.isAllowedIncognitoAccess) c.extension.isAllowedIncognitoAccess = function(cb) { if (cb) cb(false); };
-    if (!c.extension.isAllowedFileSchemeAccess) c.extension.isAllowedFileSchemeAccess = function(cb) { if (cb) cb(false); };
-
-    // i18n
-    if (!c.i18n) c.i18n = {};
-    if (!c.i18n.getMessage) c.i18n.getMessage = function(name) { return name || ''; };
-    if (!c.i18n.getUILanguage) c.i18n.getUILanguage = function() { return 'zh-CN'; };
-    if (!c.i18n.getAcceptLanguages) c.i18n.getAcceptLanguages = function(cb) { if (cb) cb(['zh-CN', 'en']); };
-    if (!c.i18n.detectLanguage) c.i18n.detectLanguage = function(text, cb) { if (cb) cb({ languages: [], isReliable: false }); };
-
-    // sidePanel
-    if (!c.sidePanel) c.sidePanel = {};
-    if (!c.sidePanel.setOptions) c.sidePanel.setOptions = function() { return Promise.resolve(); };
-    if (!c.sidePanel.getOptions) c.sidePanel.getOptions = function() { return Promise.resolve({}); };
-    if (!c.sidePanel.open) c.sidePanel.open = function() { return Promise.resolve(); };
   } catch(e) {}
 
   // ═══════════════════════════════════════════

@@ -209,7 +209,7 @@ const FingerprintGenerator = {
     let browsers = [
       {
         name: 'Chrome',
-        versions: ['134.0.6998.165', '135.0.7049.114', '136.0.7103.116', '137.0.7151.119', '138.0.7204.251'],
+        versions: ['134.0.6998.165', '135.0.7049.114', '136.0.7103.116', '137.0.7151.119', '138.0.7204.185'],
         engines: { webkit: ['537.36'] }
       },
       {
@@ -615,13 +615,7 @@ const FingerprintApplier = {
         };
       }
       
-      if (typeof HTMLCanvasElement !== 'undefined') {
-        const originalToDataURL = HTMLCanvasElement.prototype.toDataURL;
-        HTMLCanvasElement.prototype.toDataURL = function() {
-          const result = originalToDataURL.apply(this, arguments);
-          return result + '#' + canvasFingerprint;
-        };
-      }
+      // 不再篡改 toDataURL 返回值：追加 '#' 会生成非法 data URL，破坏 canvas 导出/上传
     } catch (e) {
       Utils.handleError('应用Canvas指纹失败', e);
     }
@@ -904,6 +898,18 @@ const FingerprintController = {
 
     // 应用混淆等级配置
     const obfuscationConfig = Utils.applyObfuscationLevel();
+
+    // 与 Tuboshu 内置伪装共存时，跳过会被核心层覆盖的检测点，避免 UA/平台/时区互相打架
+    if (typeof navigator !== 'undefined' && navigator.userAgentData &&
+        /Chrome\/13[4-8]\./.test(navigator.userAgent || '')) {
+      CONFIG.detectionPoints.userAgent = false;
+      CONFIG.detectionPoints.navigator = false;
+      CONFIG.detectionPoints.screen = false;
+      CONFIG.detectionPoints.timezone = false;
+      CONFIG.detectionPoints.geolocation = false;
+      CONFIG.detectionPoints.webrtc = false;
+      Utils.log('检测到内置浏览器伪装，跳过冲突检测点，仅保留 canvas/webgl/audio/fonts');
+    }
 
     // 获取或生成指纹
     this.currentFingerprint = SessionManager.loadFingerprint();

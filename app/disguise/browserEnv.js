@@ -6,10 +6,10 @@ import path from 'path'
 // ── 真实 Chrome 版本列表 (134~138) ──
 const CHROME_VERSIONS = [
   '134.0.6998.88', '134.0.6998.118', '134.0.6998.165', '134.0.6998.178',
-  '135.0.7049.52', '135.0.7049.84', '135.0.7049.95', '135.0.7049.114',
-  '136.0.7103.48', '136.0.7103.59', '136.0.7103.92', '136.0.7103.116',
+  '135.0.7049.41', '135.0.7049.84', '135.0.7049.95', '135.0.7049.114',
+  '136.0.7103.92', '136.0.7103.93', '136.0.7103.113', '136.0.7103.116',
   '137.0.7151.41', '137.0.7151.55', '137.0.7151.68', '137.0.7151.119',
-  '138.0.7204.35', '138.0.7204.49', '138.0.7204.96', '138.0.7204.251',
+  '138.0.7204.35', '138.0.7204.49', '138.0.7204.96', '138.0.7204.185',
 ]
 
 // ── UA-CH GREASE 品牌算法（与 Chromium components/embedder_support/user_agent_utils.cc 完全一致）──
@@ -23,7 +23,7 @@ const BRAND_ORDERS = [
 const WEBKIT_VERSION = '537.36'
 
 // identity.json 结构版本：生成逻辑变更时 +1，触发旧缓存重新生成
-const IDENTITY_VERSION = 3
+const IDENTITY_VERSION = 5
 
 class BrowserEnv {
   constructor() {
@@ -125,11 +125,13 @@ class BrowserEnv {
             architecture: osInfo.architecture,
             bitness: osInfo.bitness,
             wow64: false,
-            getBrands() {
-              return Promise.resolve(brands)
-            },
             getHighEntropyValues(hints) {
-              const result = {}
+              // 规范要求 brands/mobile/platform 无条件返回
+              const result = {
+                brands,
+                mobile: false,
+                platform: osInfo.chromePlatformName,
+              }
               if (hints.includes('fullVersionList')) result.fullVersionList = fullVersionList
               if (hints.includes('platformVersion')) result.platformVersion = osInfo.platformVersion
               if (hints.includes('platform')) result.platform = osInfo.chromePlatformName
@@ -140,9 +142,6 @@ class BrowserEnv {
               if (hints.includes('wow64')) result.wow64 = false
               return Promise.resolve(result)
             },
-            toJSON() {
-              return { brands, mobile: false, platform: osInfo.chromePlatformName }
-            },
           },
           // 插件列表（Chrome 126+ 规范硬编码的 5 个 PDF 插件，HTML spec §8.10.1.6）
           plugins: this.#generatePlugins(),
@@ -150,6 +149,7 @@ class BrowserEnv {
       },
       headers: {
         'user-agent': ua,
+        'accept-language': 'zh-CN,zh;q=0.9',
         'sec-ch-ua': brands.map(b => `"${b.brand}";v="${b.version}"`).join(', '),
         'sec-ch-ua-mobile': '?0',
         'sec-ch-ua-platform': osInfo.chromePlatformName,

@@ -110,6 +110,9 @@ class TbsDbManager {
     // 5. 初始化内置插件
     this._seedPluginsIfEmpty(db)
 
+    // 6. 指纹扩展与内置伪装冲突：默认关闭（仅迁移一次，保留后续手动启用）
+    this._disableFingerprintExtOnce(db)
+
     this._initialized = true
   }
 
@@ -157,14 +160,27 @@ class TbsDbManager {
       }
 
       const id = entry.name.replace(/\.ext$/i, '')
+      // 内置指纹扩展会与 browserEnv 的核心伪装冲突，默认关闭
+      const enabled = id === 'fingerprint' ? 0 : 1
       exec(db,
         `INSERT OR IGNORE INTO plugin (id, name, description, version, author, type, enabled, installed_at, ext_path)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [id, manifest.name || id, manifest.description || '',
          manifest.version || '1.0', manifest.author || '',
-         'built-in', 1, now, path.join(pluginsDir, entry.name)]
+         'built-in', enabled, now, path.join(pluginsDir, entry.name)]
       )
     }
+    persistSync()
+  }
+
+  /**
+   * 指纹扩展与内置伪装冲突，默认关闭；只迁移一次，避免覆盖用户后续手动启用
+   */
+  _disableFingerprintExtOnce(db) {
+    const flag = queryOne(db, "SELECT value FROM setting WHERE name = 'fingerprintDefaultDisabled'")
+    if (flag) return
+    db.run("UPDATE plugin SET enabled = 0 WHERE id = 'fingerprint' AND type = 'built-in'")
+    exec(db, "INSERT OR REPLACE INTO setting (name, value) VALUES ('fingerprintDefaultDisabled', '1')")
     persistSync()
   }
 

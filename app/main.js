@@ -10,6 +10,11 @@ import AutoLaunch from "./utility/autoLaunch.js"
 import browserEnv from './disguise/browserEnv.js'
 import dataSync from './utility/dataSync.js'
 
+// 便携版必须在 browserEnv 初始化前设置 userData，否则 identity.json 会落到默认 %APPDATA%
+if(process.env.PORTABLE_EXECUTABLE_DIR){
+  app.setPath('userData', path.join(process.env.PORTABLE_EXECUTABLE_DIR, 'tuboshu-user-data'))
+}
+
 // 引擎级 User-Agent：必须在 app ready 前设置，确保页面 navigator.userAgent 与伪装身份一致
 const globalUA = browserEnv.getHeaders()['user-agent'];
 if (globalUA) app.userAgentFallback = globalUA;
@@ -22,10 +27,6 @@ app.commandLine.appendSwitch('ignore-certificate-errors');
 
 app.commandLine.appendSwitch('disable-blink-features', 'AutomationControlled')
 app.commandLine.appendSwitch('disable-features', 'IsolateOrigins,site-per-process')
-
-if(process.env.PORTABLE_EXECUTABLE_DIR){
-  app.setPath('userData', path.join(process.env.PORTABLE_EXECUTABLE_DIR, 'tuboshu-user-data'))
-}
 
 app.isQuitting = false;
 app.isMac = (process.platform === 'darwin');
