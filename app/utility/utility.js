@@ -149,7 +149,7 @@ class Utility {
         });
     }
 
-    static async loadWithLoading(view, url, timeout = 10000) {
+    static async loadWithLoading(view, url, timeout = 30000) {
         if(url.toLowerCase().startsWith('file:')){
             await view.webContents.loadURL(url);
             return;
