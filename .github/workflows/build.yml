@@ -56,7 +56,7 @@ jobs:
           cd gui/setting && npx vite build
 
       - name: Build Electron App
-        run: pnpm run build --${{ matrix.platform }} --${{ matrix.arch }}
+        run: pnpm run build --${{ matrix.platform }} --${{ matrix.arch }} --publish never
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -93,7 +93,11 @@ jobs:
         with:
           tag_name: ${{ github.ref }}
           name: Release ${{ github.ref_name }}
-          files: "artifacts/**/*"
+          files: |
+            artifacts/**/Tuboshu-Setup-*.exe
+            artifacts/**/Tuboshu-Setup-*.deb
+            artifacts/**/Tuboshu-Setup-*.AppImage
+            artifacts/**/Tuboshu-Setup-*.dmg
           draft: false
           prerelease: false
         env:
