@@ -24,7 +24,7 @@ const pluginsData = navData.plugins || [];
 
 // 从 UA 中提取 Chrome 版本号
 const chromeVerMatch = ua.match(/Chrome\/([\d.]+)/);
-const chromeVersion = chromeVerMatch ? chromeVerMatch[1] : '134.0.6998.165';
+const chromeVersion = chromeVerMatch ? chromeVerMatch[1] : '138.0.7204.251';
 const chromeMajor = chromeVersion.split('.')[0];
 
 // userAgentData 由 browserEnv 生成并整体传递（含 brands/fullVersionList/高熵字段），缺失时兜底

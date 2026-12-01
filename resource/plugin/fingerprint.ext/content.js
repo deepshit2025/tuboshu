@@ -209,7 +209,7 @@ const FingerprintGenerator = {
     let browsers = [
       {
         name: 'Chrome',
-        versions: ['119.0.6045.105', '120.0.6099.109', '121.0.6167.85', '122.0.6261.94'],
+        versions: ['134.0.6998.165', '135.0.7049.114', '136.0.7103.116', '137.0.7151.119', '138.0.7204.251'],
         engines: { webkit: ['537.36'] }
       },
       {
@@ -248,7 +248,7 @@ const FingerprintGenerator = {
       case 'Safari':
         return `Mozilla/5.0 (${osData.versionString}) AppleWebKit/${browserData.engines.webkit[0]} (KHTML, like Gecko) Version/${browserData.version} Safari/${browserData.engines.webkit[0]}`;
       default:
-        return `Mozilla/5.0 (${osData.versionString}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36`;
+        return `Mozilla/5.0 (${osData.versionString}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36`;
     }
   },
 
